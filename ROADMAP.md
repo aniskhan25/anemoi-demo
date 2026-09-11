@@ -5,7 +5,7 @@ future reference so we know which paths are known-good under the current stack.
 
 ## Current stack
 
-- Container: `anemoi-lumi.sif` — `anemoi-training==0.14.0`, `anemoi-models==0.16.0`,
+- Container: `containers/anemoi-lumi.sif` — `anemoi-training==0.14.0`, `anemoi-models==0.16.0`,
   `anemoi-graphs==0.9.4` on PyTorch 2.10 + ROCm 7.0 (venv baked in at
   `/opt/anemoi-venv`).
 - Configs migrated to the 0.14.0 `system` / `task` schema.

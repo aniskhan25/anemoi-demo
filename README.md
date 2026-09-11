@@ -24,7 +24,7 @@ source env/lumi-env.sh
 `env/lumi-env.sh` defines everything the jobs need, defaulting to the baked-in
 container so no manual exports are required:
 
-- `CONTAINER` → `/scratch/${PROJECT_ACCOUNT}/${LUMI_USER}/anemoi-lumi.sif`
+- `CONTAINER` → `/scratch/${PROJECT_ACCOUNT}/${LUMI_USER}/containers/anemoi-lumi.sif`
 - `ANEMOI_VENV` → `/opt/anemoi-venv`
 - `ANEMOI_DATA_ROOT`, `ANEMOI_GRAPH_ROOT`, `ANEMOI_OUTPUT_ROOT`
 
