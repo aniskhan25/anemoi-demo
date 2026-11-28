@@ -39,7 +39,7 @@ This avoids a high-rank seed overflow seen at `32` full nodes / `256` ranks.
 
 For the first interactive `8` full-node bring-up, use a reduced startup target:
 
-- `batch_size=8`
+- `batch_size=2`
 - `training.limit_batches=50`
 - `validation.limit_batches=2`
 - `max_epochs=1`
@@ -62,21 +62,21 @@ This behavior is enabled by default for the smoke helper and can be controlled w
 
 ```bash
 cd /scratch/project_462000131/anisrahm/anemoi-demo
-sbatch --nodes=8 --export=ALL,ANEMOI_NODES=8,ANEMOI_BATCH_SIZE=8,ANEMOI_TRAIN_LIMIT=500,ANEMOI_VAL_LIMIT=10 jobs/debug_fullnode_startup.sh
+sbatch --nodes=8 --export=ALL,ANEMOI_NODES=8,ANEMOI_BATCH_SIZE=2,ANEMOI_TRAIN_LIMIT=500,ANEMOI_VAL_LIMIT=10 jobs/debug_fullnode_startup.sh
 ```
 
 ### 16 nodes
 
 ```bash
 cd /scratch/project_462000131/anisrahm/anemoi-demo
-sbatch --nodes=16 --export=ALL,ANEMOI_NODES=16,ANEMOI_BATCH_SIZE=8,ANEMOI_TRAIN_LIMIT=500,ANEMOI_VAL_LIMIT=10 jobs/debug_fullnode_startup.sh
+sbatch --nodes=16 --export=ALL,ANEMOI_NODES=16,ANEMOI_BATCH_SIZE=2,ANEMOI_TRAIN_LIMIT=500,ANEMOI_VAL_LIMIT=10 jobs/debug_fullnode_startup.sh
 ```
 
 ### 32 nodes
 
 ```bash
 cd /scratch/project_462000131/anisrahm/anemoi-demo
-sbatch --nodes=32 --export=ALL,ANEMOI_NODES=32,ANEMOI_BATCH_SIZE=8,ANEMOI_TRAIN_LIMIT=500,ANEMOI_VAL_LIMIT=10 jobs/debug_fullnode_startup.sh
+sbatch --nodes=32 --export=ALL,ANEMOI_NODES=32,ANEMOI_BATCH_SIZE=2,ANEMOI_TRAIN_LIMIT=500,ANEMOI_VAL_LIMIT=10 jobs/debug_fullnode_startup.sh
 ```
 
 ### Distributed debug output

@@ -16,7 +16,10 @@ source "${ROOT_DIR}/env/lumi-env.sh"
 
 ANEMOI_NODES="${ANEMOI_NODES:-${SLURM_NNODES}}"
 ANEMOI_GPUS_PER_NODE="${ANEMOI_GPUS_PER_NODE:-8}"
-ANEMOI_BATCH_SIZE="${ANEMOI_BATCH_SIZE:-8}"
+# Per-GPU batch size. 2 is the anemoi default; 8 needs about 60 GiB per GCD
+# with anemoi-training >= 0.17 at o48 and runs out of memory (6 is the most
+# that fits, about 45 GiB).
+ANEMOI_BATCH_SIZE="${ANEMOI_BATCH_SIZE:-2}"
 ANEMOI_TRAIN_LIMIT="${ANEMOI_TRAIN_LIMIT:-500}"
 ANEMOI_VAL_LIMIT="${ANEMOI_VAL_LIMIT:-10}"
 ANEMOI_MAX_EPOCHS="${ANEMOI_MAX_EPOCHS:-1}"
