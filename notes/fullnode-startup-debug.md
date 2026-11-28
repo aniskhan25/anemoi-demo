@@ -79,6 +79,17 @@ cd /scratch/project_462000131/anisrahm/anemoi-demo
 sbatch --nodes=32 --export=ALL,ANEMOI_NODES=32,ANEMOI_BATCH_SIZE=8,ANEMOI_TRAIN_LIMIT=500,ANEMOI_VAL_LIMIT=10 jobs/debug_fullnode_startup.sh
 ```
 
+### Distributed debug output
+
+`TORCH_DISTRIBUTED_DEBUG=DETAIL` and `NCCL_DEBUG=INFO` are off by default. DETAIL
+checks every collective across all ranks, which costs more with every rank added:
+at 32 nodes it more than doubled the step time (1.05 s instead of 0.58 s at batch
+size 1). Turn it on only to debug a hang, and never for throughput measurements:
+
+```bash
+sbatch --nodes=8 --export=ALL,ANEMOI_NODES=8,ANEMOI_DISTRIBUTED_DEBUG=1 jobs/debug_fullnode_startup.sh
+```
+
 ## Step 3: Check Progress
 
 Batch log:

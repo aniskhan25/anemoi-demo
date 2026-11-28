@@ -21,6 +21,10 @@ ANEMOI_TRAIN_LIMIT="${ANEMOI_TRAIN_LIMIT:-500}"
 ANEMOI_VAL_LIMIT="${ANEMOI_VAL_LIMIT:-10}"
 ANEMOI_MAX_EPOCHS="${ANEMOI_MAX_EPOCHS:-1}"
 ANEMOI_GLOBAL_SEED="${ANEMOI_GLOBAL_SEED:-12345}"
+# TORCH_DISTRIBUTED_DEBUG=DETAIL checks every collective across all ranks; the
+# check grows with the rank count (about 0.5 s per step at 32 nodes) and dominates
+# step time at scale. Enable it only to debug hangs, never for throughput runs.
+ANEMOI_DISTRIBUTED_DEBUG="${ANEMOI_DISTRIBUTED_DEBUG:-0}"
 
 module purge
 module use /appl/local/laifs/modules
@@ -38,6 +42,7 @@ echo "  train_limit=${ANEMOI_TRAIN_LIMIT}"
 echo "  val_limit=${ANEMOI_VAL_LIMIT}"
 echo "  max_epochs=${ANEMOI_MAX_EPOCHS}"
 echo "  global_seed=${ANEMOI_GLOBAL_SEED}"
+echo "  distributed_debug=${ANEMOI_DISTRIBUTED_DEBUG}"
 echo "  graph=${ANEMOI_GRAPH_ROOT}/first_graph_o48.pt"
 echo "  dataset=${ANEMOI_DATA_ROOT}/era5-o48-2020-2021-6h-v1.zip"
 
@@ -59,8 +64,10 @@ echo \"\$(date -Is) rank=\${SLURM_PROCID} local_rank=\${SLURM_LOCALID} host=\$(h
 VENV_SITE=\$('${ANEMOI_VENV}/bin/python' -c 'import site; print(site.getsitepackages()[0])')
 export PYTHONNOUSERSITE=1
 export PYTHONPATH=\"\${VENV_SITE}\${PYTHONPATH:+:\${PYTHONPATH}}\"
-export TORCH_DISTRIBUTED_DEBUG=DETAIL
-export NCCL_DEBUG=INFO
+if [[ '${ANEMOI_DISTRIBUTED_DEBUG}' == '1' ]]; then
+  export TORCH_DISTRIBUTED_DEBUG=DETAIL
+  export NCCL_DEBUG=INFO
+fi
 export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
 export PL_GLOBAL_SEED=${ANEMOI_GLOBAL_SEED}
 cd '${ROOT_DIR}/configs'
