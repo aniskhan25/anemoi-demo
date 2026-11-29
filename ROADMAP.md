@@ -156,11 +156,39 @@ fixed at a given node count, more work per step (larger batch, more model replic
 per node) helps far more at scale than a faster step. The price is a larger global
 batch (O96 batch 4 at 256 nodes: 8,192), which is a convergence question.
 
+Confirmed at 128 nodes (1,024 GCDs) with the new defaults, within 3% of the
+extrapolation:
+
+| Setup | s/step | samples/s | extrapolated | baseline | gain |
+|---|---:|---:|---:|---:|---:|
+| O96, batch 4 | 1.474 | 2,780 | 2,760 | 1,299 | +114% |
+| N320, 4 GCDs/model | 0.933 | 274 | 283 | 152 | +81% |
+
+### Global batch: open question for the modelling side
+
+The largest gains come from more samples per step, which raises the global batch
+(samples per optimizer step). With 61,362 training samples (1979-2020, 6-hourly):
+
+| Setup | global batch, 64 / 128 / 256 nodes | steps per epoch at 128 nodes | samples/s at 128 nodes |
+|---|---|---:|---:|
+| O96, batch 1 per GCD | 512 / 1,024 / 2,048 | 60 | 1,299 (old defaults), ~1,580 (new) |
+| O96, batch 4 per GCD | 2,048 / 4,096 / 8,192 | 15 | 2,780 |
+| N320, 8 GCDs per model | 64 / 128 / 256 | 479 | 152 (old defaults), ~190 (new) |
+| N320, 4 GCDs per model | 128 / 256 / 512 | 240 | 274 |
+
+To decide: the largest global batch that still trains well (with the learning
+rate and warmup scaled accordingly). If the target is smaller than what a node
+count implies, spend extra GPUs on sharding (more GCDs per model) instead of more
+replicas. That keeps the global batch and gives up some throughput: N320 at 8
+instead of 4 GCDs per model, or O96 sharded over 2 to 4 GCDs. Gradient
+accumulation does the opposite (larger global batch, fewer syncs).
+
 ## Next steps
 - [ ] `train_multigpu` - full (non-smoke) single-node run
 - [x] Production-like scaling, O96 and N320 to 256 nodes (see above)
 - [ ] Profile the steady-state overhead at 64 to 256 nodes (gradient all-reduce?)
-- [ ] Confirm the extrapolated throughput with one 64- or 128-node run on the new defaults
+- [x] Confirm the extrapolated throughput at 128 nodes (within 3%)
+- [ ] Agree a target global batch with the modelling side, then pick batch size and GCDs per model
 - [ ] (deferred) Experimental sharded / FSDP full-node paths
       (`training-fullnode-sharded.yaml`, `training-fullnode-fsdp.yaml`)
 - [ ] Upstream reports: anemoi-datasets zip fix, anemoi-core per-step loss sync,
