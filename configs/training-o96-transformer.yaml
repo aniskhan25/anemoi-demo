@@ -37,6 +37,26 @@ graph:
       node_builder:
         grid: o48
 
+# Throughput settings (1 node, 2026-11-29): gradient checkpointing and chunking only
+# save memory, and these models use a fraction of the 64 GiB per GCD. Without them
+# and with flash attention, O96 runs 37% faster at batch 1 (15 GiB instead of
+# 6.4 GiB per GCD); N320 sharded over 8 GCDs 36% faster (14 GiB instead of 6.2 GiB).
+model:
+  processor:
+    gradient_checkpointing: false
+    num_chunks: 1
+    attention_implementation: flash_attention
+  encoders:
+    "0":
+      mapper:
+        gradient_checkpointing: false
+        num_chunks: 1
+  decoders:
+    "0":
+      mapper:
+        gradient_checkpointing: false
+        num_chunks: 1
+
 dataloader:
   num_workers:
     training: 2

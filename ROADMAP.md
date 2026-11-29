@@ -123,10 +123,44 @@ Measured effect (time from launch to first step): 151 s -> 67 s at 16 nodes;
 about 600 s -> 146 s at 128 nodes; about 280 s at 256 nodes (staging 2 to 4 s).
 Copying the container image or the graph to `/tmp` made no difference.
 
+### Throughput settings (2026-11-29)
+
+Single node (8 GCDs), median step time. Best = gradient checkpointing off,
+`num_chunks: 1` and `flash_attention`, now the defaults in the O96/N320 configs;
+`bf16-mixed` gave nothing over the default fp16 mixed precision.
+
+| Setup | s/step | samples/s per node | gain | peak GiB/GCD |
+|---|---:|---:|---:|---:|
+| O96, batch 1, baseline | 0.523 | 15.3 | - | 6.4 |
+| O96, batch 1, best | 0.381 | 21.0 | +37% | 15 |
+| O96, batch 2, best | 0.667 | 24.0 | +57% | 26 |
+| O96, batch 4, best | 1.218 | 26.3 | +72% | 47 |
+| N320, 8 GCDs/model, baseline | 0.579 | 1.73 | - | 6.2 |
+| N320, 8 GCDs/model, best | 0.426 | 2.35 | +36% | 14 |
+| N320, 4 GCDs/model, best (new default) | 0.652 | 3.07 | +77% | 23 |
+
+Extrapolated scaling (1-node step time plus the per-step overhead measured at each
+node count, about 0.27 s at 128 nodes and 0.47 s at 256; 512 and 1024 nodes assume
+the overhead grows 1.75x per doubling). Not yet confirmed by runs:
+
+| Nodes | O96 b1 best | O96 b4 best | N320 4 GCDs/model best | measured baseline O96 / N320 |
+|---:|---:|---:|---:|---:|
+| 64 | 980 (72%) | 1,489 (89%) | 161 (82%) | 754 / 87 |
+| 128 | 1,583 (59%) | 2,760 (82%) | 283 (72%) | 1,299 / 152 |
+| 256 | 2,421 (45%) | 4,868 (72%) | 455 (58%) | 2,075 / 241 |
+| 512 | ~3,400 (32%) | ~8,100 (60%) | ~690 (44%) | - |
+| 1024 | ~4,300 (21%) | ~12,400 (46%) | ~975 (31%) | - |
+
+Samples/s (efficiency against 1 node). Because the overhead per step is roughly
+fixed at a given node count, more work per step (larger batch, more model replicas
+per node) helps far more at scale than a faster step. The price is a larger global
+batch (O96 batch 4 at 256 nodes: 8,192), which is a convergence question.
+
 ## Next steps
 - [ ] `train_multigpu` - full (non-smoke) single-node run
 - [x] Production-like scaling, O96 and N320 to 256 nodes (see above)
 - [ ] Profile the steady-state overhead at 64 to 256 nodes (gradient all-reduce?)
+- [ ] Confirm the extrapolated throughput with one 64- or 128-node run on the new defaults
 - [ ] (deferred) Experimental sharded / FSDP full-node paths
       (`training-fullnode-sharded.yaml`, `training-fullnode-fsdp.yaml`)
 - [ ] Upstream reports: anemoi-datasets zip fix, anemoi-core per-step loss sync,

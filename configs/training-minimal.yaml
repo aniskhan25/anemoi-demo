@@ -28,6 +28,11 @@ system:
   output:
     root: ${oc.env:ANEMOI_OUTPUT_ROOT}
 
+graph:
+  # Load the existing graph file instead of rebuilding it on every rank in every run.
+  # Delete the file (or pass graph.overwrite=true) after changing the graph config.
+  overwrite: false
+
 dataloader:
   num_workers:
     training: 1

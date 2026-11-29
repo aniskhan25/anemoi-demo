@@ -11,7 +11,7 @@ defaults:
 
 # Production-like scaling config: ERA5 N320 (1979-2023, 6-hourly, 101 variables)
 # from the shared LUMI anemoi datasets, AIFS-like transformer on an O96 hidden grid (as in AIFS).
-# One model per node, sharded over its 8 GPUs. Override nodes, batch and limits per run.
+# Two models per node, each sharded over 4 GPUs. Override nodes, batch and limits per run.
 
 config_validation: true
 
@@ -22,7 +22,9 @@ system:
   hardware:
     num_gpus_per_node: 8
     num_nodes: 1
-    num_gpus_per_model: 8
+    # Two models per node, each sharded over 4 GCDs: 3.07 samples/s per node with the
+    # throughput settings, against 2.35 with one model sharded over all 8 GCDs.
+    num_gpus_per_model: 4
   input:
     dataset: /appl/local/anemoi/datasets/aifs-ea-an-oper-0001-mars-n320-1979-2023-6h-v8.zarr
     graph: ${oc.env:ANEMOI_GRAPH_ROOT}/transformer_n320_hidden_o96.pt
@@ -36,6 +38,26 @@ graph:
     hidden:
       node_builder:
         grid: o96
+
+# Throughput settings (1 node, 2026-11-29): gradient checkpointing and chunking only
+# save memory, and these models use a fraction of the 64 GiB per GCD. Without them
+# and with flash attention, O96 runs 37% faster at batch 1 (15 GiB instead of
+# 6.4 GiB per GCD); N320 sharded over 8 GCDs 36% faster (14 GiB instead of 6.2 GiB).
+model:
+  processor:
+    gradient_checkpointing: false
+    num_chunks: 1
+    attention_implementation: flash_attention
+  encoders:
+    "0":
+      mapper:
+        gradient_checkpointing: false
+        num_chunks: 1
+  decoders:
+    "0":
+      mapper:
+        gradient_checkpointing: false
+        num_chunks: 1
 
 dataloader:
   num_workers:
