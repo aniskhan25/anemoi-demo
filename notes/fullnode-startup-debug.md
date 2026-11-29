@@ -98,7 +98,8 @@ Batch log:
 tail -n 80 /scratch/project_462000131/anisrahm/anemoi-demo/logs/slurm-fullnode-startup-<jobid>.out
 ```
 
-Per-rank logs:
+Per-rank logs (only with `ANEMOI_RANK_LOGS=1`; by default only rank 0 writes
+`logs/step-<jobid>-0.out`, which keeps startup fast at scale):
 
 ```bash
 ls /scratch/project_462000131/anisrahm/anemoi-demo/logs/step-<jobid>-*.out | wc -l

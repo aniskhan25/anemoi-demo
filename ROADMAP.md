@@ -76,10 +76,57 @@ global batch (8 x nodes x batch) caps the node count: use batch 1 beyond about
 32 nodes. Numbers at o48 understate the compute per step of production
 resolutions, which shard one sample over several GPUs (`num_gpus_per_model`).
 
+## Production-like scaling (2026-11-29)
+
+ERA5 1979-2023 6-hourly datasets from the shared LUMI area
+`/appl/local/anemoi/datasets` (65,744 dates, 101 variables), anemoi's AIFS-like
+`transformer` model on an `encoder_decoder_only` graph, per-model batch 1, one long
+epoch (no validation, no checkpoints), median step time from step 5:
+
+- `configs/training-o96-transformer.yaml`: O96 data (40,320 points), o48 hidden
+  grid, 231 M parameters, one model per GPU (6.4 GiB peak).
+- `configs/training-n320-transformer.yaml`: N320 data (542,080 points), O96
+  hidden grid, 253 M parameters, one model sharded over the 8 GPUs of a node
+  (6.2 GiB per GPU; unsharded it also fits one GPU at 14.3 GiB, 2.24 s/step).
+
+| Nodes | GPUs | O96 s/step | O96 eff. | O96 samples/s | N320 s/step | N320 eff. | N320 samples/s |
+|------:|-----:|------:|-----:|------:|------:|-----:|------:|
+| 1   | 8    | 0.522 | 100% | 15    | 0.590 | 100% | 1.7  |
+| 8   | 64   | 0.553 | 94%  | 116   | 0.580 | 100% | 13.8 |
+| 32  | 256  | 0.614 | 85%  | 417   | 0.688 | 86%  | 46.5 |
+| 64  | 512  | 0.679 | 77%  | 754   | 0.734 | 80%  | 87.2 |
+| 128 | 1024 | 0.788 | 66%  | 1,299 | 0.843 | 70%  | 152  |
+| 256 | 2048 | 0.987 | 53%  | 2,075 | 1.063 | 56%  | 241  |
+
+No hard wall up to 256 nodes: 128 -> 256 nodes still adds about 60% throughput.
+The per-step overhead (about 0.27 s at 128 nodes, 0.47 s at 256) is nearly the
+same for both setups, which points at the roughly 1 GB gradient all-reduce rather
+than the sharded model's own communication. Not yet profiled.
+
+### Startup at scale
+
+Startup, not training, limited the largest runs. Before the changes below, the
+256-node runs did not reach their first step within 15 minutes; at 128 nodes the
+first step came after about 10 minutes. Rules, now built into
+`jobs/debug_fullnode_startup.sh` and `scripts/run_fullnode_interactive.sh`:
+
+1. Keep Lustre paths off `PYTHONPATH`.
+2. Run from a node-local copy of the config yaml files.
+3. Point `HOME` at a node-local directory.
+4. Only rank 0 writes a log (`ANEMOI_RANK_LOGS=1` restores one log per rank).
+5. Optionally unpack a slim Triton cache per node (`ANEMOI_TRITON_CACHE_TAR`): a
+   tar built once on one node for the config (about 70 MB), instead of copying the
+   multi-GB `~/.triton`, which took 13 minutes at 128 nodes. Without a cache,
+   kernel compilation adds about 2 minutes.
+
+Measured effect (time from launch to first step): 151 s -> 67 s at 16 nodes;
+about 600 s -> 146 s at 128 nodes; about 280 s at 256 nodes (staging 2 to 4 s).
+Copying the container image or the graph to `/tmp` made no difference.
+
 ## Next steps
 - [ ] `train_multigpu` - full (non-smoke) single-node run
-- [ ] Production-like scaling: O96 or N320 dataset, `num_gpus_per_model` 4 to 8, batch 1
-      per model, to measure real compute per step and the sharded-model communication
+- [x] Production-like scaling, O96 and N320 to 256 nodes (see above)
+- [ ] Profile the steady-state overhead at 64 to 256 nodes (gradient all-reduce?)
 - [ ] (deferred) Experimental sharded / FSDP full-node paths
       (`training-fullnode-sharded.yaml`, `training-fullnode-fsdp.yaml`)
 - [ ] Upstream reports: anemoi-datasets zip fix, anemoi-core per-step loss sync,

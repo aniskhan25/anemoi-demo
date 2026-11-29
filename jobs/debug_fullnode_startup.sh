@@ -54,15 +54,41 @@ CPU_BIND="${CPU_BIND},7e0000,7e000000"
 CPU_BIND="${CPU_BIND},7e,7e00"
 CPU_BIND="${CPU_BIND},7e00000000,7e0000000000"
 
-exec srun \
+# Node-local startup paths. With hundreds of ranks, Python and Hydra lookups on
+# Lustre (configs, HOME) and one Lustre log file per rank dominated startup: at
+# 128 nodes the first step came after about 10 minutes instead of 2.5. Only rank 0
+# writes a log unless ANEMOI_RANK_LOGS=1. ANEMOI_TRITON_CACHE_TAR may name a tar
+# of a Triton cache (built once on one node) to unpack on every node.
+ANEMOI_LOCAL_ROOT="${ANEMOI_LOCAL_ROOT:-/tmp/${USER}-anemoi-${SLURM_JOB_ID}}"
+ANEMOI_RANK_LOGS="${ANEMOI_RANK_LOGS:-0}"
+ANEMOI_TRITON_CACHE_TAR="${ANEMOI_TRITON_CACHE_TAR:-}"
+srun --nodes="${ANEMOI_NODES}" --ntasks="${ANEMOI_NODES}" --ntasks-per-node=1 bash -c "
+set -euo pipefail
+mkdir -p '${ANEMOI_LOCAL_ROOT}/configs' '${ANEMOI_LOCAL_ROOT}/home' '${ANEMOI_LOCAL_ROOT}/cache'
+cp '${ROOT_DIR}'/configs/*.yaml '${ANEMOI_LOCAL_ROOT}/configs/'
+if [[ -n '${ANEMOI_TRITON_CACHE_TAR}' ]]; then tar -C '${ANEMOI_LOCAL_ROOT}/cache' -xf '${ANEMOI_TRITON_CACHE_TAR}'; fi
+"
+if [[ "${ANEMOI_RANK_LOGS}" == "1" ]]; then
+  SRUN_OUTPUT="${ROOT_DIR}/logs/step-%j-%t.out"
+else
+  SRUN_OUTPUT=/dev/null
+fi
+
+rc=0
+srun \
   --nodes="${ANEMOI_NODES}" \
   --ntasks-per-node="${ANEMOI_GPUS_PER_NODE}" \
   --gpus-per-node="${ANEMOI_GPUS_PER_NODE}" \
   --cpus-per-task="${SLURM_CPUS_PER_TASK}" \
   --cpu-bind="${CPU_BIND}" \
-  --output="${ROOT_DIR}/logs/step-%j-%t.out" \
+  --output="${SRUN_OUTPUT}" \
   singularity exec "${CONTAINER}" bash -lc "
 set -euo pipefail
+if [[ '${ANEMOI_RANK_LOGS}' != '1' ]]; then
+  if [[ \"\${SLURM_PROCID}\" == 0 ]]; then exec >'${ROOT_DIR}/logs/step-${SLURM_JOB_ID}-0.out' 2>&1; else exec >/dev/null 2>&1; fi
+fi
+export HOME='${ANEMOI_LOCAL_ROOT}/home'
+if [[ -n '${ANEMOI_TRITON_CACHE_TAR}' ]]; then export TRITON_CACHE_DIR='${ANEMOI_LOCAL_ROOT}/cache/triton'; fi
 echo \"\$(date -Is) rank=\${SLURM_PROCID} local_rank=\${SLURM_LOCALID} host=\$(hostname) entering container\"
 VENV_SITE=\$('${ANEMOI_VENV}/bin/python' -c 'import site; print(site.getsitepackages()[0])')
 export PYTHONNOUSERSITE=1
@@ -73,7 +99,7 @@ if [[ '${ANEMOI_DISTRIBUTED_DEBUG}' == '1' ]]; then
 fi
 export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
 export PL_GLOBAL_SEED=${ANEMOI_GLOBAL_SEED}
-cd '${ROOT_DIR}/configs'
+cd '${ANEMOI_LOCAL_ROOT}/configs'
 echo \"\$(date -Is) rank=\${SLURM_PROCID} starting anemoi-training\"
 exec '${ANEMOI_VENV}/bin/anemoi-training' train --config-name=training-multinode.yaml \
   system.hardware.num_nodes=${ANEMOI_NODES} \
@@ -84,4 +110,6 @@ exec '${ANEMOI_VENV}/bin/anemoi-training' train --config-name=training-multinode
   dataloader.limit_batches.validation=${ANEMOI_VAL_LIMIT} \
   dataloader.batch_size.training=${ANEMOI_BATCH_SIZE} \
   dataloader.batch_size.validation=${ANEMOI_BATCH_SIZE}
-"
+" || rc=$?
+srun --nodes="${ANEMOI_NODES}" --ntasks="${ANEMOI_NODES}" --ntasks-per-node=1 rm -rf "${ANEMOI_LOCAL_ROOT}"
+exit "${rc}"

@@ -1,0 +1,64 @@
+defaults:
+  - data: zarr
+  - dataloader: native_grid
+  - diagnostics: evaluation
+  - system: example
+  - graph: encoder_decoder_only
+  - model: transformer
+  - task: forecaster
+  - training: single
+  - _self_
+
+# Production-like scaling config: ERA5 N320 (1979-2023, 6-hourly, 101 variables)
+# from the shared LUMI anemoi datasets, AIFS-like transformer on an O96 hidden grid (as in AIFS).
+# One model per node, sharded over its 8 GPUs. Override nodes, batch and limits per run.
+
+config_validation: true
+
+data:
+  resolution: n320
+
+system:
+  hardware:
+    num_gpus_per_node: 8
+    num_nodes: 1
+    num_gpus_per_model: 8
+  input:
+    dataset: /appl/local/anemoi/datasets/aifs-ea-an-oper-0001-mars-n320-1979-2023-6h-v8.zarr
+    graph: ${oc.env:ANEMOI_GRAPH_ROOT}/transformer_n320_hidden_o96.pt
+  output:
+    root: ${oc.env:ANEMOI_OUTPUT_ROOT}
+
+graph:
+  # Load the pre-built graph; every rank would otherwise build and save it.
+  overwrite: false
+  nodes:
+    hidden:
+      node_builder:
+        grid: o96
+
+dataloader:
+  num_workers:
+    training: 2
+    validation: 2
+    test: 2
+  batch_size:
+    training: 1
+    validation: 1
+    test: 1
+  limit_batches:
+    training: 50
+    validation: 2
+    test: 2
+
+training:
+  max_epochs: 1
+  optimization:
+    lr: 1.0e-4
+
+diagnostics:
+  plot:
+    callbacks: []
+  log:
+    mlflow:
+      tracking_uri: null
